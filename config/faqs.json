@@ -1,0 +1,32 @@
+{
+  "perguntas_frequentes": [
+    {
+      "pergunta": "Quanto custa uma limpeza?",
+      "resposta": "O valor da limpeza (profilaxia) varia conforme a necessidade. Para pacientes particulares, o valor médio é entre R$ 120 e R$ 250. Se você tiver convênio, pode ser que tenha coparticipação ou cobertura total — depende do seu plano."
+    },
+    {
+      "pergunta": "Vocês aceitam meu convênio?",
+      "resposta": "Aceitamos os principais convênios: Unimed Odonto, Amil Dental, Bradesco Dental, SulAmérica Odonto, Porto Seguro Odonto, OdontoPrev e também atendemos particular. Qual é o seu convênio? Posso verificar para você!"
+    },
+    {
+      "pergunta": "Quanto tempo dura um clareamento?",
+      "resposta": "O clareamento dental geralmente tem o resultado visível por 1 a 3 anos, dependendo dos hábitos alimentares e da higiene bucal. Recomendamos uma consulta de avaliação para saber qual técnica é mais indicada para o seu caso."
+    },
+    {
+      "pergunta": "Precisa de encaminhamento?",
+      "resposta": "Não, não precisa de encaminhamento. Você pode agendar diretamente conosco pelo WhatsApp mesmo!"
+    },
+    {
+      "pergunta": "Quais formas de pagamento?",
+      "resposta": "Aceitamos dinheiro, cartão de crédito (parcelamos em até 12x), cartão de débito e PIX. Para convênios, trabalhamos com coparticipação conforme o plano."
+    },
+    {
+      "pergunta": "Atende aos sábados?",
+      "resposta": "Sim! Atendemos aos sábados das 08h às 13h. Durante a semana, o horário é das 08h às 19h."
+    },
+    {
+      "pergunta": "Como chegar na clínica?",
+      "resposta": "Estamos na Rua das Flores, 123, Centro, São Paulo - SP. Tem estacionamento conveniado a 50m da clínica."
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: evolution-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass123
+      MYSQL_DATABASE: evolution_db
+      MYSQL_USER: evolution_user
+      MYSQL_PASSWORD: evolution_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - evolution-db:/var/lib/mysql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  evolution-api:
+    image: evoapicloud/evolution-api:latest
+    container_name: evolution-api
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: "mysql"
+      DATABASE_CONNECTION_URI: "mysql://evolution_user:evolution_pass@mysql:3306/evolution_db"
+      AUTHENTICATION_API_KEY: "${EVOLUTION_API_KEY:-seu-api-key-aqui}"
+      LOG_LEVEL: "INFO"
+      WEBHOOK_GLOBAL_URL: "${WEBHOOK_URL:-http://host.docker.internal:3000/webhook/whatsapp}"
+      WEBHOOK_GLOBAL_ENABLED: "true"
+      WEBHOOK_EVENTS: "MESSAGES_UPSERT"
+      WEBHOOK_GLOBAL_WEBHOOK_BY_EVENTS: "false"
+      DELIVER_WEBHOOK_GLOBAL: "true"
+      SAVE_MESSAGES: "true"
+      SAVE_OLD_MESSAGES: "false"
+    volumes:
+      - evolution-data:/evolution/instances
+    restart: on-failure:5
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  evolution-data:
+  evolution-db:

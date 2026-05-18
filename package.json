@@ -1,0 +1,19 @@
+{
+  "name": "chatbot-odontologico",
+  "version": "1.0.0",
+  "description": "MVP de chatbot para atendimento odontológico com WhatsApp",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "axios": "^1.7.7",
+    "dotenv": "^16.4.5",
+    "@anthropic-ai/sdk": "^0.96.0",
+    "openai": "^4.67.0",
+    "winston": "^3.14.0",
+    "uuid": "^10.0.0"
+  }
+}

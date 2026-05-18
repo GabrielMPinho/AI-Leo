@@ -1,0 +1,26 @@
+{
+  "nome": "Clínica Sorriso Perfeito",
+  "endereco": "Rua das Flores, 123, Centro, São Paulo - SP, CEP 01001-000",
+  "telefone": "(11) 99999-8888",
+  "horarios": {
+    "segunda_a_sexta": "08:00 - 19:00",
+    "sabado": "Fechado",
+    "domingo": "Fechado"
+  },
+  "convenios_aceitos": [
+    "Unimed Odonto",
+    "Amil Dental",
+    "Bradesco Dental",
+    "SulAmérica Odonto",
+    "Porto Seguro Odonto",
+    "OdontoPrev",
+    "Particular (não possui convênio)"
+  ],
+  "formas_pagamento": [
+    "Dinheiro",
+    "Cartão de crédito (parcelamos em até 12x)",
+    "Cartão de débito",
+    "PIX",
+    "Convênio com coparticipação"
+  ]
+}

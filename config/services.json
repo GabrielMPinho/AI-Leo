@@ -1,0 +1,62 @@
+[
+  {
+    "id": "agendamento_rotina",
+    "nome": "Agendamento de consulta de rotina",
+    "descricao": "Consulta periódica para avaliação geral, limpeza e prevenção. Recomendado a cada 6 meses.",
+    "palavras_chave": ["rotina", "consulta", "check-up", "limpeza", "prevenção", "avaliação", "revisão", "periodontia", "profilaxia"]
+  },
+  {
+    "id": "urgencia_dor",
+    "nome": "Agendamento de urgência / dor",
+    "descricao": "Atendimento prioritário para casos de dor, inchaço, trauma ou qualquer desconforto agudo.",
+    "palavras_chave": ["urgência", "urgente", "dor", "emergência", "inchaço", "abscesso", "trauma", "quebrou", "batedo", "inflamação", "emergencia"]
+  },
+  {
+    "id": "retorno",
+    "nome": "Retorno de tratamento",
+    "descricao": "Paciente que já está em tratamento e precisa de acompanhamento ou finalização.",
+    "palavras_chave": ["retorno", "acompanhamento", "finalizar", "continuação", "prosseguimento", "dar sequência", "voltar"]
+  },
+  {
+    "id": "exame_documento",
+    "nome": "Retirada de exame ou documento",
+    "descricao": "Solicitação de exames, radiografias, atestados ou documentos odontológicos.",
+    "palavras_chave": ["exame", "radiografia", "raio-x", "documento", "atestado", "retirar", "buscar", "laudo", "tomografia", "panorâmica"]
+  },
+  {
+    "id": "convenios",
+    "nome": "Informações sobre convênios",
+    "descricao": "Tirar dúvidas sobre quais convênios a clínica aceita e como utilizar.",
+    "palavras_chave": ["convênio", "convenio", "plano", "odontológico", "odontologico", "carteirinha", "credenciado", "aceita", "particular", "privado"]
+  },
+  {
+    "id": "valores",
+    "nome": "Informações sobre valores e pagamento",
+    "descricao": "Consultar preços de procedimentos, tabela de valores e formas de pagamento.",
+    "palavras_chave": ["valor", "preço", "preco", "preços", "quanto custa", "tabela", "pagamento", "parcelamento", "parcela", "caro", "barato", "investimento", "orçamento", "orcamento"]
+  },
+  {
+    "id": "reclamacao",
+    "nome": "Reclamação ou insatisfação",
+    "descricao": "Canal para registrar reclamações, sugestões ou feedbacks sobre serviços prestados.",
+    "palavras_chave": ["reclamação", "reclamacao", "insatisfação", "insatisfacao", "feedback", "sugestão", "sugestao", "problema", "chateado", "erro"]
+  },
+  {
+    "id": "duvidas_gerais",
+    "nome": "Dúvidas gerais sobre procedimentos",
+    "descricao": "Esclarecimentos sobre procedimentos estéticos, restauradores, clareamento, implantes, etc.",
+    "palavras_chave": ["dúvida", "duvida", "procedimento", "tratamento", "implante", "clareamento", "lente", "faceta", "canal", "extração", "extracao", "siso", "aparelho", "ortodontia", "prótese", "protese", "cárie", "carie", "gengiva", "estética", "estetica"]
+  },
+  {
+    "id": "cancelamento",
+    "nome": "Cancelamento ou remarcação",
+    "descricao": "Cancelar ou reagendar uma consulta já agendada.",
+    "palavras_chave": ["cancelar", "cancelamento", "remarcar", "remarcação", "remarcacao", "reagendar", "adiar", "desmarcar", "desmarcação", "desmarcacao"]
+  },
+  {
+    "id": "outros",
+    "nome": "Outros assuntos",
+    "descricao": "Demandas que não se encaixam nas categorias acima. O chatbot deve capturar a descrição em texto livre.",
+    "palavras_chave": []
+  }
+]

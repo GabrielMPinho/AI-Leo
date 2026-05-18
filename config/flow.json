@@ -1,0 +1,41 @@
+{
+  "ordem_coleta": [
+    "nome_completo",
+    "cpf",
+    "email",
+    "convenio",
+    "horario_preferido"
+  ],
+  "campos": {
+    "nome_completo": {
+      "pergunta": "Ótimo! Para eu te ajudar melhor, preciso de algumas informações 😊 Qual é o seu nome completo?",
+      "validação": "string",
+      "mensagem_erro": "Por favor, me informe seu nome completo."
+    },
+    "cpf": {
+      "pergunta": "Perfeito, {{nome}}! Agora, qual é o seu CPF?",
+      "validação": "cpf",
+      "regex": "^\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}$",
+      "mensagem_erro": "Hmm, esse CPF não parece válido. Pode me passar novamente? Pode ser com ou sem pontuação 😊"
+    },
+    "email": {
+      "pergunta": "Legal! E qual é o seu melhor e-mail para contato?",
+      "validação": "email",
+      "regex": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+      "mensagem_erro": "Esse e-mail não parece estar certo. Pode verificar e me enviar novamente? ✉️"
+    },
+    "convenio": {
+      "pergunta": "Quase lá! Você possui convênio odontológico? Se sim, qual? Se não, me avisa que anoto como particular 😊",
+      "validação": "string",
+      "mensagem_erro": "Pode me informar se você tem convênio ou se será particular?"
+    },
+    "horario_preferido": {
+      "pergunta": "Última pergunta! 🕐 Atendemos de segunda a sexta (13h às 19h) e sábado (13h às 18h). Qual dia e horário da tarde funcionam melhor para você?",
+      "validação": "string",
+      "mensagem_erro": "Pode me dizer o dia e horário que prefere? Ex: 'sexta às 15h' ou 'segunda 14:30' 😊"
+    }
+  },
+  "mensagem_confirmacao": "Tudo certo! Deixa eu confirmar as informações:\n\n👤 *Nome:* {{nome}}\n🪪 *CPF:* {{cpf}}\n📧 *E-mail:* {{email}}\n💳 *Convênio:* {{convenio}}\n🕐 *Horário preferido:* {{horario}}\n\n📋 *Solicitação:* {{demanda}}\n\nEstá tudo correto? 👍",
+  "mensagem_cancelar": "Sem problemas! Se mudar de ideia, é só me chamar de volta. Estarei aqui! 😊",
+  "mensagem_timeout": "Notei que faz um tempo que não nos falamos. Quando quiser continuar, é só me mandar uma mensagem! 😊"
+}
