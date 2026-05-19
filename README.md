@@ -12,11 +12,7 @@ npm install
 cp .env.example .env
 # Edite LLM_PROVIDER e LLM_API_KEY no .env
 
-# 3. Iniciar a LLM local (Ollama)
-ollama serve
-ollama pull llama3.2
-
-# 4. Iniciar servidor
+# 3. Iniciar servidor
 npm start
 
 # 5. Testar via CLI (sem WhatsApp)
@@ -35,18 +31,6 @@ node scripts/test-cli.js
 | `node scripts/test-cli.js` | Testar chatbot pelo terminal |
 | `curl -X POST http://localhost:3000/admin/reload-config` | Recarregar config sem reiniciar |
 | `docker compose up -d` | Subir Evolution API (integração WhatsApp) |
-
-## Gerenciamento do Ollama
-
-```bash
-ollama serve              # Iniciar servidor Ollama
-ollama pull llama3.2      # Baixar modelo (aproximadamente 2GB)
-ollama pull qwen2.5:7b    # Alternativa com melhor português
-ollama list               # Listar modelos baixados
-ollama rm llama3.2        # Remover modelo
-```
-
-> O servidor Ollama precisa estar rodando (`ollama serve`) antes de iniciar o chatbot.
 
 ## Teste Interativo (CLI)
 
@@ -136,30 +120,14 @@ Escaneie o QR Code com o WhatsApp.
 
 ### 5. Configure o LLM (opções)
 
-**Opção A — Ollama (local, gratuito, MVP):**
-```bash
-# Instale o Ollama: https://ollama.com
-# Baixe um modelo leve e bom em português:
-ollama pull llama3.2
-# ou para melhor qualidade em português:
-ollama pull qwen2.5:7b
-
-# Configure no .env:
-LLM_PROVIDER=ollama
-LLM_MODEL=llama3.2
-# LLM_MODEL=qwen2.5:7b     # se preferir o Qwen
-OLLAMA_URL=http://localhost:11434
-LLM_API_KEY=
-```
-
-**Opção B — Anthropic Claude (nuvem):**
+**Opção A — Anthropic Claude (nuvem):**
 ```env
 LLM_PROVIDER=anthropic
 LLM_API_KEY=sk-ant-...
 LLM_MODEL=claude-sonnet-4-20250514
 ```
 
-**Opção C — OpenAI (nuvem):**
+**Opção B — OpenAI (nuvem):**
 ```env
 LLM_PROVIDER=openai
 LLM_API_KEY=sk-...
@@ -222,10 +190,9 @@ curl -X POST http://localhost:3000/admin/reload-config
 | `EVOLUTION_API_KEY` | API Key da Evolution |
 | `EVOLUTION_INSTANCE` | Nome da instância |
 | `ATTENDANT_NUMBER` | Número da atendente (com DDI) |
-| `LLM_PROVIDER` | `anthropic`, `openai` ou `ollama` |
-| `LLM_API_KEY` | Chave da API (deixe vazio se usar ollama) |
+| `LLM_PROVIDER` | `anthropic` ou `openai` |
+| `LLM_API_KEY` | Chave da API do provedor |
 | `LLM_MODEL` | Modelo do LLM |
-| `OLLAMA_URL` | URL do Ollama (padrão: http://localhost:11434) |
 | `PORT` | Porta do servidor |
 | `LOG_LEVEL` | Nível de log (`info`, `debug`, `error`) |
 

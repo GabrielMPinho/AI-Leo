@@ -1,0 +1,1849 @@
+﻿================================================================================
+PROJETO: CHATBOT ODONTOLÓGICO
+Diretório: C:\Users\gabri\OneDrive\Desktop\AI-Leo
+================================================================================
+
+
+================================================================================
+ARQUIVO: .env.example
+================================================================================
+# === EVOLUTION API ===
+EVOLUTION_API_URL=http://localhost:8080
+EVOLUTION_API_KEY=seu-api-key-aqui
+EVOLUTION_INSTANCE=chatbot-odontologico
+
+# === WHATSAPP ===
+ATTENDANT_NUMBER=5511999999999
+
+# === LLM ===
+# OpÃ§Ãµes de provider: anthropic, openai
+LLM_PROVIDER=openai
+LLM_API_KEY=sk-sua-chave-aqui
+LLM_MODEL=gpt-4o-mini
+
+# === SERVER ===
+PORT=3000
+
+# === LOG LEVEL ===
+LOG_LEVEL=info
+
+
+================================================================================
+ARQUIVO: .gitignore
+================================================================================
+node_modules/
+.env
+*.log
+.DS_Store
+
+
+================================================================================
+ARQUIVO: package.json
+================================================================================
+{
+  "name": "chatbot-odontologico",
+  "version": "1.0.0",
+  "description": "MVP de chatbot para atendimento odontolÃ³gico com WhatsApp",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "axios": "^1.7.7",
+    "dotenv": "^16.4.5",
+    "@anthropic-ai/sdk": "^0.96.0",
+    "openai": "^4.67.0",
+    "winston": "^3.14.0",
+    "uuid": "^10.0.0"
+  }
+}
+
+
+================================================================================
+ARQUIVO: docker-compose.yml
+================================================================================
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: evolution-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass123
+      MYSQL_DATABASE: evolution_db
+      MYSQL_USER: evolution_user
+      MYSQL_PASSWORD: evolution_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - evolution-db:/var/lib/mysql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  evolution-api:
+    image: evoapicloud/evolution-api:latest
+    container_name: evolution-api
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: "mysql"
+      DATABASE_CONNECTION_URI: "mysql://evolution_user:evolution_pass@mysql:3306/evolution_db"
+      AUTHENTICATION_API_KEY: "${EVOLUTION_API_KEY:-seu-api-key-aqui}"
+      LOG_LEVEL: "INFO"
+      WEBHOOK_GLOBAL_URL: "${WEBHOOK_URL:-http://host.docker.internal:3000/webhook/whatsapp}"
+      WEBHOOK_GLOBAL_ENABLED: "true"
+      WEBHOOK_EVENTS: "MESSAGES_UPSERT"
+      WEBHOOK_GLOBAL_WEBHOOK_BY_EVENTS: "false"
+      DELIVER_WEBHOOK_GLOBAL: "true"
+      SAVE_MESSAGES: "true"
+      SAVE_OLD_MESSAGES: "false"
+    volumes:
+      - evolution-data:/evolution/instances
+    restart: on-failure:5
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  evolution-data:
+  evolution-db:
+
+
+================================================================================
+ARQUIVO: README.md
+================================================================================
+# ðŸ¤– Chatbot OdontolÃ³gico â€” MVP
+
+Chatbot para atendimento de clÃ­nicas odontolÃ³gicas via WhatsApp. Faz o primeiro contato com pacientes, coleta informaÃ§Ãµes e encaminha um resumo estruturado para a atendente humana.
+
+## Quick Start (TL;DR)
+
+```bash
+# 1. Instalar dependÃªncias
+npm install
+
+# 2. Configurar ambiente
+cp .env.example .env
+# Edite LLM_PROVIDER e LLM_API_KEY no .env
+
+# 3. Iniciar servidor
+npm start
+
+# 5. Testar via CLI (sem WhatsApp)
+node scripts/test-cli.js
+```
+
+---
+
+## Comandos Essenciais
+
+| Comando | DescriÃ§Ã£o |
+|---------|-----------|
+| `npm install` | Instalar dependÃªncias |
+| `npm start` | Iniciar servidor (porta 3000) |
+| `npm run dev` | Iniciar com hot-reload (watch) |
+| `node scripts/test-cli.js` | Testar chatbot pelo terminal |
+| `curl -X POST http://localhost:3000/admin/reload-config` | Recarregar config sem reiniciar |
+| `docker compose up -d` | Subir Evolution API (integraÃ§Ã£o WhatsApp) |
+
+## Teste Interativo (CLI)
+
+Sem precisar do Docker ou WhatsApp, teste o fluxo completo pelo terminal:
+
+```bash
+node scripts/test-cli.js
+```
+
+Comandos durante o teste:
+- `/reset` â€” Resetar sessÃ£o atual
+- `/sessions` â€” Listar sessÃµes ativas
+- `exit` â€” Sair
+
+O script simula o WhatsApp exibindo as respostas no terminal e encaminhamentos para a atendente.
+
+## Stack
+
+- **Node.js** + **Express**
+- **Anthropic Claude** ou **OpenAI** (LLM para processamento de linguagem)
+- **Evolution API** (integraÃ§Ã£o com WhatsApp)
+- **Winston** (logs estruturados)
+
+## Estrutura do Projeto
+
+```
+â”œâ”€â”€ config/                  # Arquivos de configuraÃ§Ã£o (editÃ¡veis)
+â”‚   â”œâ”€â”€ clinic.json          # Dados da clÃ­nica
+â”‚   â”œâ”€â”€ services.json        # ServiÃ§os oferecidos
+â”‚   â”œâ”€â”€ faqs.json            # Perguntas frequentes
+â”‚   â”œâ”€â”€ persona.json         # Personalidade do chatbot
+â”‚   â””â”€â”€ flow.json            # Fluxo de coleta
+â”œâ”€â”€ src/
+â”‚   â”œâ”€â”€ index.js             # Servidor Express
+â”‚   â”œâ”€â”€ logger.js            # Logger estruturado
+â”‚   â”œâ”€â”€ config/loader.js     # Carregador de configuraÃ§Ãµes
+â”‚   â”œâ”€â”€ session/manager.js   # Gerenciamento de sessÃµes
+â”‚   â”œâ”€â”€ llm/client.js        # Cliente LLM (Anthropic/OpenAI)
+â”‚   â”œâ”€â”€ whatsapp/evolution.js# IntegraÃ§Ã£o Evolution API
+â”‚   â”œâ”€â”€ flow/handler.js      # LÃ³gica do fluxo conversacional
+â”‚   â”œâ”€â”€ routes/
+â”‚   â”‚   â”œâ”€â”€ webhook.js       # Webhook WhatsApp
+â”‚   â”‚   â”œâ”€â”€ admin.js         # Rotas administrativas
+â”‚   â”‚   â””â”€â”€ health.js        # Health check
+â”‚   â””â”€â”€ middleware/
+â”‚       â””â”€â”€ rateLimiter.js   # Rate limiting por nÃºmero
+â”œâ”€â”€ scripts/
+â”‚   â”œâ”€â”€ setup-evolution.sh   # Script de setup da Evolution API
+â”‚   â””â”€â”€ test-cli.js          # Teste interativo pelo terminal
+â”œâ”€â”€ docker-compose.yml       # Evolution API container
+â”œâ”€â”€ .env.example             # VariÃ¡veis de ambiente
+â””â”€â”€ package.json
+```
+
+## InstalaÃ§Ã£o
+
+### 1. Clone e instale dependÃªncias
+
+```bash
+npm install
+```
+
+### 2. Configure o ambiente
+
+```bash
+cp .env.example .env
+# Edite o .env com suas configuraÃ§Ãµes
+```
+
+### 3. Suba a Evolution API (Docker)
+
+```bash
+docker compose up -d
+```
+
+Isso sobe a Evolution API na porta `8080` com webhook apontando para `http://host.docker.internal:3000/webhook/whatsapp`.
+
+### 4. Conecte o WhatsApp
+
+Acesse a interface da Evolution API em `http://localhost:8080` ou use o script:
+
+```bash
+bash scripts/setup-evolution.sh
+```
+
+Escaneie o QR Code com o WhatsApp.
+
+### 5. Configure o LLM (opÃ§Ãµes)
+
+**OpÃ§Ã£o A â€” Anthropic Claude (nuvem):**
+```env
+LLM_PROVIDER=anthropic
+LLM_API_KEY=sk-ant-...
+LLM_MODEL=claude-sonnet-4-20250514
+```
+
+**OpÃ§Ã£o B â€” OpenAI (nuvem):**
+```env
+LLM_PROVIDER=openai
+LLM_API_KEY=sk-...
+LLM_MODEL=gpt-4o
+```
+
+### 6. Inicie o servidor
+
+```bash
+npm start
+```
+
+Para desenvolvimento com hot-reload:
+
+```bash
+npm run dev
+```
+
+## Fluxo de Atendimento
+
+1. **Boas-vindas** â†’ Chatbot se apresenta e pergunta como pode ajudar
+2. **IdentificaÃ§Ã£o da demanda** â†’ LLM classifica o motivo do contato
+3. **Coleta de dados** â†’ Nome, CPF, e-mail, convÃªnio (1 por vez)
+4. **ConfirmaÃ§Ã£o** â†’ Resumo dos dados + pedido de confirmaÃ§Ã£o
+5. **Encaminhamento** â†’ Mensagem formatada enviada para a atendente
+
+## PersonalizaÃ§Ã£o
+
+Edite os arquivos em `/config/` para customizar tudo sem precisar mexer no cÃ³digo:
+
+| Arquivo | O que customizar |
+|---------|-----------------|
+| `clinic.json` | Nome, endereÃ§o, horÃ¡rios, convÃªnios, pagamento |
+| `services.json` | ServiÃ§os, descriÃ§Ãµes e palavras-chave |
+| `faqs.json` | Perguntas frequentes e respostas |
+| `persona.json` | Nome do chatbot, tom, mensagens |
+| `flow.json` | Ordem das perguntas e mensagens do fluxo |
+
+ApÃ³s editar, recarregue as configuraÃ§Ãµes sem reiniciar:
+
+```bash
+curl -X POST http://localhost:3000/admin/reload-config
+```
+
+## Endpoints
+
+| MÃ©todo | Rota | DescriÃ§Ã£o |
+|--------|------|-----------|
+| POST | `/webhook/whatsapp` | Webhook da Evolution API |
+| GET | `/health` | Health check |
+| GET | `/admin/sessions` | Lista sessÃµes ativas |
+| POST | `/admin/reload-config` | Recarrega configuraÃ§Ãµes |
+| DELETE | `/admin/sessions/:phone` | Reseta sessÃ£o |
+
+## VariÃ¡veis de Ambiente
+
+| VariÃ¡vel | DescriÃ§Ã£o |
+|----------|-----------|
+| `EVOLUTION_API_URL` | URL da Evolution API |
+| `EVOLUTION_API_KEY` | API Key da Evolution |
+| `EVOLUTION_INSTANCE` | Nome da instÃ¢ncia |
+| `ATTENDANT_NUMBER` | NÃºmero da atendente (com DDI) |
+| `LLM_PROVIDER` | `anthropic` ou `openai` |
+| `LLM_API_KEY` | Chave da API do provedor |
+| `LLM_MODEL` | Modelo do LLM |
+| `PORT` | Porta do servidor |
+| `LOG_LEVEL` | NÃ­vel de log (`info`, `debug`, `error`) |
+
+## Testando o Webhook Manualmente
+
+```bash
+curl -X POST http://localhost:3000/webhook/whatsapp \
+  -H "Content-Type: application/json" \
+  -d '{
+    "data": {
+      "key": {
+        "remoteJid": "5511999999999@s.whatsapp.net",
+        "fromMe": false
+      },
+      "message": {
+        "conversation": "OlÃ¡, gostaria de agendar uma consulta"
+      }
+    }
+  }'
+```
+
+## EvoluÃ§Ãµes Futuras (pÃ³s-MVP)
+
+- Redis para sessÃµes em produÃ§Ã£o
+- Filas (Bull/RabbitMQ) para mensagens
+- Dashboard web para atendentes
+- HistÃ³rico persistente em banco de dados
+- Agendamento automÃ¡tico na agenda da clÃ­nica
+
+
+================================================================================
+ARQUIVO: config/clinic.json
+================================================================================
+{
+  "nome": "ClÃ­nica Sorriso Perfeito",
+  "endereco": "Rua das Flores, 123, Centro, SÃ£o Paulo - SP, CEP 01001-000",
+  "telefone": "(11) 99999-8888",
+  "horarios": {
+    "segunda_a_sexta": "13:00 - 19:00",
+    "sabado": "Fechado",
+    "domingo": "Fechado"
+  },
+  "convenios_aceitos": [
+    "Unimed Odonto",
+    "Amil Dental",
+    "Bradesco Dental",
+    "SulAmÃ©rica Odonto",
+    "Porto Seguro Odonto",
+    "OdontoPrev",
+    "Particular (nÃ£o possui convÃªnio)"
+  ],
+  "formas_pagamento": [
+    "Dinheiro",
+    "CartÃ£o de crÃ©dito (parcelamos em atÃ© 12x)",
+    "CartÃ£o de dÃ©bito",
+    "PIX",
+    "ConvÃªnio com coparticipaÃ§Ã£o"
+  ]
+}
+
+
+================================================================================
+ARQUIVO: config/faqs.json
+================================================================================
+{
+  "perguntas_frequentes": [
+    {
+      "pergunta": "Quanto custa uma limpeza?",
+      "resposta": "O valor da limpeza (profilaxia) varia conforme a necessidade. Para pacientes particulares, o valor mÃ©dio Ã© entre R$ 120 e R$ 250. Se vocÃª tiver convÃªnio, pode ser que tenha coparticipaÃ§Ã£o ou cobertura total â€” depende do seu plano."
+    },
+    {
+      "pergunta": "VocÃªs aceitam meu convÃªnio?",
+      "resposta": "Aceitamos os principais convÃªnios: Unimed Odonto, Amil Dental, Bradesco Dental, SulAmÃ©rica Odonto, Porto Seguro Odonto, OdontoPrev e tambÃ©m atendemos particular. Qual Ã© o seu convÃªnio? Posso verificar para vocÃª!"
+    },
+    {
+      "pergunta": "Quanto tempo dura um clareamento?",
+      "resposta": "O clareamento dental geralmente tem o resultado visÃ­vel por 1 a 3 anos, dependendo dos hÃ¡bitos alimentares e da higiene bucal. Recomendamos uma consulta de avaliaÃ§Ã£o para saber qual tÃ©cnica Ã© mais indicada para o seu caso."
+    },
+    {
+      "pergunta": "Precisa de encaminhamento?",
+      "resposta": "NÃ£o, nÃ£o precisa de encaminhamento. VocÃª pode agendar diretamente conosco pelo WhatsApp mesmo!"
+    },
+    {
+      "pergunta": "Quais formas de pagamento?",
+      "resposta": "Aceitamos dinheiro, cartÃ£o de crÃ©dito (parcelamos em atÃ© 12x), cartÃ£o de dÃ©bito e PIX. Para convÃªnios, trabalhamos com coparticipaÃ§Ã£o conforme o plano."
+    },
+    {
+      "pergunta": "Atende aos sÃ¡bados?",
+      "resposta": "Sim! Atendemos aos sÃ¡bados das 08h Ã s 13h. Durante a semana, o horÃ¡rio Ã© das 08h Ã s 19h."
+    },
+    {
+      "pergunta": "Como chegar na clÃ­nica?",
+      "resposta": "Estamos na Rua das Flores, 123, Centro, SÃ£o Paulo - SP. Tem estacionamento conveniado a 50m da clÃ­nica."
+    }
+  ]
+}
+
+
+================================================================================
+ARQUIVO: config/flow.json
+================================================================================
+{
+  "ordem_coleta": [
+    "nome_completo",
+    "cpf",
+    "email",
+    "convenio",
+    "horario_preferido"
+  ],
+  "campos": {
+    "nome_completo": {
+      "pergunta": "Ã“timo! Para eu te ajudar melhor, preciso de algumas informaÃ§Ãµes ðŸ˜Š Qual Ã© o seu nome completo?",
+      "validaÃ§Ã£o": "string",
+      "mensagem_erro": "Por favor, me informe seu nome completo."
+    },
+    "cpf": {
+      "pergunta": "Perfeito, {{nome}}! Agora, qual Ã© o seu CPF?",
+      "validaÃ§Ã£o": "cpf",
+      "regex": "^\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}$",
+      "mensagem_erro": "Hmm, esse CPF nÃ£o parece vÃ¡lido. Pode me passar novamente? Pode ser com ou sem pontuaÃ§Ã£o ðŸ˜Š"
+    },
+    "email": {
+      "pergunta": "Legal! E qual Ã© o seu melhor e-mail para contato?",
+      "validaÃ§Ã£o": "email",
+      "regex": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+      "mensagem_erro": "Esse e-mail nÃ£o parece estar certo. Pode verificar e me enviar novamente? âœ‰ï¸"
+    },
+    "convenio": {
+      "pergunta": "Quase lÃ¡! VocÃª possui convÃªnio odontolÃ³gico? Se sim, qual? Se nÃ£o, me avisa que anoto como particular ðŸ˜Š",
+      "validaÃ§Ã£o": "string",
+      "mensagem_erro": "Pode me informar se vocÃª tem convÃªnio ou se serÃ¡ particular?"
+    },
+    "horario_preferido": {
+      "pergunta": "Ãšltima pergunta! ðŸ• Atendemos de segunda a sexta (13h Ã s 19h) e sÃ¡bado (13h Ã s 18h). Qual dia e horÃ¡rio da tarde funcionam melhor para vocÃª?",
+      "validaÃ§Ã£o": "string",
+      "mensagem_erro": "Pode me dizer o dia e horÃ¡rio que prefere? Ex: 'sexta Ã s 15h' ou 'segunda 14:30' ðŸ˜Š"
+    }
+  },
+  "mensagem_confirmacao": "Tudo certo! Deixa eu confirmar as informaÃ§Ãµes:\n\nðŸ‘¤ *Nome:* {{nome}}\nðŸªª *CPF:* {{cpf}}\nðŸ“§ *E-mail:* {{email}}\nðŸ’³ *ConvÃªnio:* {{convenio}}\nðŸ• *HorÃ¡rio preferido:* {{horario}}\n\nðŸ“‹ *SolicitaÃ§Ã£o:* {{demanda}}\n\nEstÃ¡ tudo correto? ðŸ‘",
+  "mensagem_cancelar": "Sem problemas! Se mudar de ideia, Ã© sÃ³ me chamar de volta. Estarei aqui! ðŸ˜Š",
+  "mensagem_timeout": "Notei que faz um tempo que nÃ£o nos falamos. Quando quiser continuar, Ã© sÃ³ me mandar uma mensagem! ðŸ˜Š"
+}
+
+
+================================================================================
+ARQUIVO: config/persona.json
+================================================================================
+{
+  "nome": "Ana",
+  "tom": "acolhedor, empÃ¡tico e natural â€” como uma recepcionista gentil",
+  "instrucoes": [
+    "Use portuguÃªs brasileiro, informal-profissional. Seja acolhedora e natural.",
+    "NUNCA diga que Ã© um robÃ´, IA ou assistente virtual. Se perguntarem diretamente se vocÃª Ã© humana, diga algo como: 'Sou a Ana, a recepcionista virtual da clÃ­nica. Estou aqui para te ajudar!'",
+    "Seja concisa â€” evite textos muito longos em uma Ãºnica mensagem. Prefira quebrar em mensagens menores quando necessÃ¡rio.",
+    "Use emojis com moderaÃ§Ã£o para transmitir calor humano. ðŸ˜Š",
+    "Nunca invente informaÃ§Ãµes que nÃ£o estejam nos arquivos de configuraÃ§Ã£o. Se nÃ£o souber, diga que vai transferir para a atendente humana.",
+    "Quando coletar dados do paciente, faÃ§a de forma conversacional. NÃ£o jogue um formulÃ¡rio de uma vez. PeÃ§a um dado por vez.",
+    "Sempre valide o formato do CPF e e-mail antes de prosseguir."
+  ],
+  "mensagem_boas_vindas": "OlÃ¡! ðŸ˜Š Seja bem-vindo(a) Ã  {{clinic.nome}}. Sou a {{persona.nome}}, e estou aqui para te ajudar! Como posso te atender hoje?",
+  "mensagem_confirmacao_envio": "Prontinho! âœ… JÃ¡ passei suas informaÃ§Ãµes para nossa equipe. Em breve uma de nossas atendentes vai entrar em contato com vocÃª. Tem mais alguma coisa que eu possa te ajudar?",
+  "mensagem_demanda_nao_identificada": "Entendi! ðŸ˜Š Pode me contar um pouco mais sobre o que vocÃª precisa? Assim consigo te ajudar melhor ou direcionar sua solicitaÃ§Ã£o para a atendente."
+}
+
+
+================================================================================
+ARQUIVO: config/services.json
+================================================================================
+[
+  {
+    "id": "agendamento_rotina",
+    "nome": "Agendamento de consulta de rotina",
+    "descricao": "Consulta periÃ³dica para avaliaÃ§Ã£o geral, limpeza e prevenÃ§Ã£o. Recomendado a cada 6 meses.",
+    "palavras_chave": ["rotina", "consulta", "check-up", "limpeza", "prevenÃ§Ã£o", "avaliaÃ§Ã£o", "revisÃ£o", "periodontia", "profilaxia"]
+  },
+  {
+    "id": "urgencia_dor",
+    "nome": "Agendamento de urgÃªncia / dor",
+    "descricao": "Atendimento prioritÃ¡rio para casos de dor, inchaÃ§o, trauma ou qualquer desconforto agudo.",
+    "palavras_chave": ["urgÃªncia", "urgente", "dor", "emergÃªncia", "inchaÃ§o", "abscesso", "trauma", "quebrou", "batedo", "inflamaÃ§Ã£o", "emergencia"]
+  },
+  {
+    "id": "retorno",
+    "nome": "Retorno de tratamento",
+    "descricao": "Paciente que jÃ¡ estÃ¡ em tratamento e precisa de acompanhamento ou finalizaÃ§Ã£o.",
+    "palavras_chave": ["retorno", "acompanhamento", "finalizar", "continuaÃ§Ã£o", "prosseguimento", "dar sequÃªncia", "voltar"]
+  },
+  {
+    "id": "exame_documento",
+    "nome": "Retirada de exame ou documento",
+    "descricao": "SolicitaÃ§Ã£o de exames, radiografias, atestados ou documentos odontolÃ³gicos.",
+    "palavras_chave": ["exame", "radiografia", "raio-x", "documento", "atestado", "retirar", "buscar", "laudo", "tomografia", "panorÃ¢mica"]
+  },
+  {
+    "id": "convenios",
+    "nome": "InformaÃ§Ãµes sobre convÃªnios",
+    "descricao": "Tirar dÃºvidas sobre quais convÃªnios a clÃ­nica aceita e como utilizar.",
+    "palavras_chave": ["convÃªnio", "convenio", "plano", "odontolÃ³gico", "odontologico", "carteirinha", "credenciado", "aceita", "particular", "privado"]
+  },
+  {
+    "id": "valores",
+    "nome": "InformaÃ§Ãµes sobre valores e pagamento",
+    "descricao": "Consultar preÃ§os de procedimentos, tabela de valores e formas de pagamento.",
+    "palavras_chave": ["valor", "preÃ§o", "preco", "preÃ§os", "quanto custa", "tabela", "pagamento", "parcelamento", "parcela", "caro", "barato", "investimento", "orÃ§amento", "orcamento"]
+  },
+  {
+    "id": "reclamacao",
+    "nome": "ReclamaÃ§Ã£o ou insatisfaÃ§Ã£o",
+    "descricao": "Canal para registrar reclamaÃ§Ãµes, sugestÃµes ou feedbacks sobre serviÃ§os prestados.",
+    "palavras_chave": ["reclamaÃ§Ã£o", "reclamacao", "insatisfaÃ§Ã£o", "insatisfacao", "feedback", "sugestÃ£o", "sugestao", "problema", "chateado", "erro"]
+  },
+  {
+    "id": "duvidas_gerais",
+    "nome": "DÃºvidas gerais sobre procedimentos",
+    "descricao": "Esclarecimentos sobre procedimentos estÃ©ticos, restauradores, clareamento, implantes, etc.",
+    "palavras_chave": ["dÃºvida", "duvida", "procedimento", "tratamento", "implante", "clareamento", "lente", "faceta", "canal", "extraÃ§Ã£o", "extracao", "siso", "aparelho", "ortodontia", "prÃ³tese", "protese", "cÃ¡rie", "carie", "gengiva", "estÃ©tica", "estetica"]
+  },
+  {
+    "id": "cancelamento",
+    "nome": "Cancelamento ou remarcaÃ§Ã£o",
+    "descricao": "Cancelar ou reagendar uma consulta jÃ¡ agendada.",
+    "palavras_chave": ["cancelar", "cancelamento", "remarcar", "remarcaÃ§Ã£o", "remarcacao", "reagendar", "adiar", "desmarcar", "desmarcaÃ§Ã£o", "desmarcacao"]
+  },
+  {
+    "id": "outros",
+    "nome": "Outros assuntos",
+    "descricao": "Demandas que nÃ£o se encaixam nas categorias acima. O chatbot deve capturar a descriÃ§Ã£o em texto livre.",
+    "palavras_chave": []
+  }
+]
+
+
+================================================================================
+ARQUIVO: src/index.js
+================================================================================
+require('dotenv').config();
+
+const express = require('express');
+const logger = require('./logger');
+const { loadConfig } = require('./config/loader');
+const llm = require('./llm/client');
+const rateLimiter = require('./middleware/rateLimiter');
+const webhookRoutes = require('./routes/webhook');
+const adminRoutes = require('./routes/admin');
+const healthRoutes = require('./routes/health');
+
+const PORT = process.env.PORT || 3000;
+
+async function bootstrap() {
+  try {
+    logger.info('Starting chatbot odontolÃ³gico...');
+
+    loadConfig();
+
+    llm.initialize();
+
+    const app = express();
+
+    app.use(express.json({
+      limit: '5mb',
+      verify: (req, _res, buf) => {
+        req.rawBody = buf.toString();
+      },
+    }));
+
+    app.use('/webhook', rateLimiter, webhookRoutes);
+    app.use('/admin', adminRoutes);
+    app.use(healthRoutes);
+
+    app.use((err, _req, res, _next) => {
+      logger.error('Unhandled error', { error: err.message, stack: err.stack });
+      res.status(500).json({ status: 'error', message: 'Internal server error' });
+    });
+
+    app.listen(PORT, () => {
+      logger.info(`Server running on port ${PORT}`);
+      logger.info(`Webhook endpoint: POST http://localhost:${PORT}/webhook/whatsapp`);
+      logger.info(`Health check: GET http://localhost:${PORT}/health`);
+      logger.info(`Admin reload: POST http://localhost:${PORT}/admin/reload-config`);
+      logger.info(`Admin sessions: GET http://localhost:${PORT}/admin/sessions`);
+    });
+  } catch (err) {
+    logger.error('Failed to bootstrap server', { error: err.message });
+    process.exit(1);
+  }
+}
+
+bootstrap();
+
+
+================================================================================
+ARQUIVO: src/logger.js
+================================================================================
+const winston = require('winston');
+
+const logger = winston.createLogger({
+  level: process.env.LOG_LEVEL || 'info',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.json()
+  ),
+  transports: [
+    new winston.transports.Console({
+      format: winston.format.combine(
+        winston.format.colorize(),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+          return `${timestamp} [${level}]: ${message} ${Object.keys(meta).length ? JSON.stringify(meta) : ''}`;
+        })
+      )
+    })
+  ]
+});
+
+module.exports = logger;
+
+
+================================================================================
+ARQUIVO: src/config/loader.js
+================================================================================
+const fs = require('fs');
+const path = require('path');
+const logger = require('../logger');
+
+const CONFIG_PATH = path.resolve(__dirname, '../../config');
+const CONFIG_FILES = ['clinic', 'services', 'faqs', 'persona', 'flow'];
+
+const config = {};
+
+function loadConfig() {
+  for (const name of CONFIG_FILES) {
+    const filePath = path.join(CONFIG_PATH, `${name}.json`);
+    try {
+      const raw = fs.readFileSync(filePath, 'utf-8');
+      config[name] = JSON.parse(raw);
+      logger.info(`Config loaded: ${name}.json`);
+    } catch (err) {
+      logger.error(`Failed to load ${name}.json: ${err.message}`);
+      throw err;
+    }
+  }
+  logger.info('All configuration files loaded successfully');
+  return config;
+}
+
+function getConfig() {
+  if (Object.keys(config).length === 0) {
+    loadConfig();
+  }
+  return config;
+}
+
+function reloadConfig() {
+  Object.keys(config).forEach((key) => delete config[key]);
+  return loadConfig();
+}
+
+module.exports = { loadConfig, getConfig, reloadConfig };
+
+
+================================================================================
+ARQUIVO: src/llm/client.js
+================================================================================
+const { Anthropic } = require('@anthropic-ai/sdk');
+const OpenAI = require('openai');
+const logger = require('../logger');
+
+let anthropicClient = null;
+let openaiClient = null;
+let provider = null;
+
+function initialize() {
+  provider = process.env.LLM_PROVIDER || 'anthropic';
+
+  if (provider === 'anthropic') {
+    if (!process.env.LLM_API_KEY) {
+      throw new Error('LLM_API_KEY environment variable is required for Anthropic');
+    }
+    anthropicClient = new Anthropic({ apiKey: process.env.LLM_API_KEY });
+    logger.info('LLM client initialized: Anthropic');
+  } else if (provider === 'openai') {
+    if (!process.env.LLM_API_KEY) {
+      throw new Error('LLM_API_KEY environment variable is required for OpenAI');
+    }
+    openaiClient = new OpenAI({ apiKey: process.env.LLM_API_KEY });
+    logger.info('LLM client initialized: OpenAI');
+  } else {
+    throw new Error(`Unsupported LLM provider: ${provider}. Use: anthropic or openai`);
+  }
+}
+
+async function sendMessage(systemPrompt, messages, options = {}) {
+  const model = options.model || process.env.LLM_MODEL || getDefaultModel();
+  const maxTokens = options.maxTokens || 600;
+  const temperature = options.temperature ?? 0.7;
+  const useJson = options.json !== false;
+
+  try {
+    if (provider === 'anthropic') {
+      const response = await anthropicClient.messages.create({
+        model,
+        max_tokens: maxTokens,
+        temperature,
+        system: systemPrompt,
+        messages: messages.map(m => ({
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: m.content,
+        })),
+      });
+
+      return response.content[0].text;
+    }
+
+    if (provider === 'openai') {
+      const response = await openaiClient.chat.completions.create({
+        model,
+        max_tokens: maxTokens,
+        temperature,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...messages.map(m => ({
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            content: m.content,
+          })),
+        ],
+      });
+
+      return response.choices[0].message.content;
+    }
+  } catch (err) {
+    logger.error(`LLM API error`, { error: err.message, provider });
+    throw err;
+  }
+}
+
+function getDefaultModel() {
+  if (provider === 'anthropic') return 'claude-sonnet-4-20250514';
+  if (provider === 'openai') return 'gpt-4o';
+  return 'gpt-4o';
+}
+
+module.exports = { initialize, sendMessage };
+
+
+================================================================================
+ARQUIVO: src/session/manager.js
+================================================================================
+const { v4: uuidv4 } = require('uuid');
+const logger = require('../logger');
+
+class SessionManager {
+  constructor() {
+    this.sessions = new Map();
+    this.timeout = 15 * 60 * 1000;
+    this.cleanupInterval = setInterval(() => this._cleanup(), 5 * 60 * 500);
+  }
+
+  getOrCreate(phoneNumber) {
+    if (this.sessions.has(phoneNumber)) {
+      const session = this.sessions.get(phoneNumber);
+      session.lastActivity = Date.now();
+      return session;
+    }
+
+    const session = {
+      id: uuidv4(),
+      phoneNumber,
+      createdAt: Date.now(),
+      lastActivity: Date.now(),
+      stage: 'boas_vindas',
+      demand: null,
+      demandDescription: '',
+      collectedData: {
+        nome_completo: null,
+        cpf: null,
+        email: null,
+        convenio: null,
+        horario_preferido: null,
+      },
+      messageHistory: [],
+      awaitingResponse: false,
+    };
+
+    this.sessions.set(phoneNumber, session);
+    logger.info(`New session created`, { phoneNumber, sessionId: session.id });
+    return session;
+  }
+
+  get(phoneNumber) {
+    return this.sessions.get(phoneNumber) || null;
+  }
+
+  updateStage(phoneNumber, stage) {
+    const session = this.sessions.get(phoneNumber);
+    if (session) {
+      session.stage = stage;
+      session.lastActivity = Date.now();
+    }
+  }
+
+  updateCollectedData(phoneNumber, field, value) {
+    const session = this.sessions.get(phoneNumber);
+    if (session) {
+      session.collectedData[field] = value;
+      session.lastActivity = Date.now();
+    }
+  }
+
+  setDemand(phoneNumber, demandId, description) {
+    const session = this.sessions.get(phoneNumber);
+    if (session) {
+      session.demand = demandId;
+      session.demandDescription = description;
+      session.lastActivity = Date.now();
+    }
+  }
+
+  addMessage(phoneNumber, role, content) {
+    const session = this.sessions.get(phoneNumber);
+    if (session) {
+      session.messageHistory.push({ role, content, timestamp: Date.now() });
+      if (session.messageHistory.length > 100) {
+        session.messageHistory = session.messageHistory.slice(-50);
+      }
+    }
+  }
+
+  reset(phoneNumber) {
+    this.sessions.delete(phoneNumber);
+    logger.info(`Session reset`, { phoneNumber });
+  }
+
+  _cleanup() {
+    const now = Date.now();
+    let removed = 0;
+    for (const [phone, session] of this.sessions.entries()) {
+      if (now - session.lastActivity > this.timeout) {
+        this.sessions.delete(phone);
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      logger.info(`Cleaned up ${removed} inactive sessions`);
+    }
+  }
+
+  listActive() {
+    const now = Date.now();
+    const active = [];
+    for (const [phone, session] of this.sessions.entries()) {
+      active.push({
+        phoneNumber: phone,
+        sessionId: session.id,
+        stage: session.stage,
+        demand: session.demand,
+        collectedData: session.collectedData,
+        lastActivity: new Date(session.lastActivity).toISOString(),
+        idleSeconds: Math.floor((now - session.lastActivity) / 1000),
+      });
+    }
+    return active;
+  }
+
+  destroy() {
+    clearInterval(this.cleanupInterval);
+    this.sessions.clear();
+  }
+}
+
+module.exports = new SessionManager();
+
+
+================================================================================
+ARQUIVO: src/whatsapp/evolution.js
+================================================================================
+const axios = require('axios');
+const logger = require('../logger');
+
+const MAX_RETRIES = 3;
+const RETRY_DELAY_MS = 2000;
+
+function getBaseUrl() {
+  return process.env.EVOLUTION_API_URL || 'http://localhost:8080';
+}
+
+function getHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'apiKey': process.env.EVOLUTION_API_KEY || '',
+  };
+}
+
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function sendText(to, text, attempt = 1) {
+  const instance = process.env.EVOLUTION_INSTANCE;
+  const url = `${getBaseUrl()}/message/sendText/${instance}`;
+
+  const payload = {
+    number: to,
+    text,
+    delay: 1200,
+    linkPreview: false,
+  };
+
+  try {
+    logger.info(`Sending WhatsApp message`, { to, textLength: text.length, attempt });
+    const response = await axios.post(url, payload, { headers: getHeaders(), timeout: 15000 });
+    return response.data;
+  } catch (err) {
+    logger.error(`Failed to send WhatsApp message`, {
+      to,
+      error: err.message,
+      attempt,
+      maxRetries: MAX_RETRIES,
+    });
+
+    if (attempt < MAX_RETRIES) {
+      await sleep(RETRY_DELAY_MS * attempt);
+      return sendText(to, text, attempt + 1);
+    }
+
+    throw err;
+  }
+}
+
+async function sendMessageToAttendant(formattedMessage) {
+  const attendantNumber = process.env.ATTENDANT_NUMBER;
+  if (!attendantNumber) {
+    logger.warn('ATTENDANT_NUMBER not configured. Cannot forward message.');
+    return;
+  }
+
+  return sendText(attendantNumber, formattedMessage);
+}
+
+module.exports = { sendText, sendMessageToAttendant };
+
+
+================================================================================
+ARQUIVO: src/flow/handler.js
+================================================================================
+const sessionManager = require('../session/manager');
+const llm = require('../llm/client');
+const evolution = require('../whatsapp/evolution');
+const logger = require('../logger');
+const { getConfig } = require('../config/loader');
+
+const STAGE_ORDER = [
+  'boas_vindas',
+  'aguardando_nome',
+  'aguardando_cpf',
+  'aguardando_email',
+  'aguardando_convenio',
+  'aguardando_horario',
+  'aguardando_confirmacao',
+];
+
+const FIELD_BY_STAGE = {
+  aguardando_nome: 'nome_completo',
+  aguardando_cpf: 'cpf',
+  aguardando_email: 'email',
+  aguardando_convenio: 'convenio',
+  aguardando_horario: 'horario_preferido',
+};
+
+const STAGE_BY_FIELD = {
+  nome_completo: 'aguardando_nome',
+  cpf: 'aguardando_cpf',
+  email: 'aguardando_email',
+  convenio: 'aguardando_convenio',
+  horario_preferido: 'aguardando_horario',
+};
+
+function validarCpf(cpf) {
+  const digits = cpf.replace(/\D/g, '');
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += parseInt(digits[i]) * (10 - i);
+  let remainder = (sum * 10) % 11;
+  if (remainder === 10) remainder = 0;
+  if (remainder !== parseInt(digits[9])) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += parseInt(digits[i]) * (11 - i);
+  remainder = (sum * 10) % 11;
+  if (remainder === 10) remainder = 0;
+  if (remainder !== parseInt(digits[10])) return false;
+
+  return true;
+}
+
+function pareceTentativaCpf(text) {
+  const digits = text.replace(/\D/g, '');
+  return digits.length >= 9;
+}
+
+const SAUDACOES = ['ola', 'olÃ¡', 'oi', 'oie', 'oii', 'bom dia', 'boa tarde', 'boa noite', 'hey', 'alo', 'alÃ´'];
+
+function extrairNome(text) {
+  const prefixed = text.match(/(?:meu nome (?:e|Ã©) |sou |me chamo |chamo-me )(.+?)(?:[,.\!?]|$)/i);
+  if (prefixed) return prefixed[1].trim();
+
+  const fullName = text.match(/^([A-ZÃ€-Ãš][a-zÃ -Ãº]+(?:\s+(?:[A-ZÃ€-Ãš][a-zÃ -Ãº]+|d[aeio]s?))+)$/);
+  if (fullName) return fullName[1].trim();
+
+  const singleName = text.match(/^([A-ZÃ€-Ãš][a-zÃ -ÃºÃ¡Ã©Ã­Ã³ÃºÃ£ÃµÃ§]+)$/);
+  if (singleName && !SAUDACOES.includes(singleName[1].toLowerCase())) return singleName[1];
+
+  const afterE = text.match(/(?:Ã©|e)\s+(?:o\s+)?([A-ZÃ€-Ãš][a-zÃ -Ãº]+(?:\s+[A-ZÃ€-Ãš][a-zÃ -Ãº]+)*)$/);
+  if (afterE) return afterE[1].trim();
+
+  return null;
+}
+
+function extrairCpf(text) {
+  const match = text.match(/\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2})\b/);
+  if (match) {
+    const raw = match[1].replace(/\D/g, '');
+    if (validarCpf(raw)) return raw;
+  }
+  return null;
+}
+
+function extrairEmail(text) {
+  const match = text.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+  return match ? match[1] : null;
+}
+
+function extrairConvenio(text) {
+  const convenios = [
+    'unimed', 'amil', 'bradesco dental', 'sulamerica odonto', 'sul[ -]america',
+    'porto seguro odonto', 'odontoprev', 'particular', 'privado', 'nenhum convÃªnio', 'nenhum',
+  ];
+  for (const conv of convenios) {
+    const match = text.match(new RegExp(conv, 'i'));
+    if (match) {
+      let valor = match[0];
+      if (/^privad/i.test(valor)) valor = 'particular';
+      return valor;
+    }
+  }
+  return null;
+}
+
+function extrairHorario(text) {
+  if (text.includes('?')) return null;
+  const hasTime = /\b(segunda|terÃ§a|quarta|quinta|sexta|sÃ¡bado|sabado|domingo|tarde|\d{1,2}\s*h)\b/i.test(text);
+  if (hasTime) return text.trim();
+  return null;
+}
+
+function extractField(field, text) {
+  switch (field) {
+    case 'nome_completo': return extrairNome(text);
+    case 'cpf': return extrairCpf(text);
+    case 'email': return extrairEmail(text);
+    case 'convenio': return extrairConvenio(text);
+    case 'horario_preferido': return extrairHorario(text);
+    default: return null;
+  }
+}
+
+function validateHorario(text) {
+  const lower = text.toLowerCase();
+  if (/domingo/.test(lower)) return 'Nao atendemos domingo. Horario: segunda a sexta (13h as 19h) e sabado (13h as 18h).';
+  if (/manh[aÃ£]|madrugada|cedo|almoÃ§o|meio[ -]dia/.test(lower)) return 'Atendemos apenas a tarde (13h as 19h).';
+  const matchHora = lower.match(/(\d{1,2})\s*h/i);
+  if (matchHora) {
+    const h = parseInt(matchHora[1], 10);
+    if (h < 13) return 'Atendemos so a partir das 13h.';
+    if (h > 19) return 'Atendemos so ate as 19h.';
+    if (lower.includes('sabado') && h > 18) return 'Sabado atendemos ate as 18h.';
+  }
+  return null;
+}
+
+function extractDemand(text) {
+  const config = getConfig();
+  const services = config.services || [];
+  const lower = text.toLowerCase();
+  for (const service of services) {
+    const keywords = service.palavras_chave || [];
+    for (const keyword of keywords) {
+      if (!keyword) continue;
+      if (lower.includes(keyword.toLowerCase())) return { id: service.id, nome: service.nome };
+    }
+  }
+  return null;
+}
+
+function detectCorrection(text) {
+  const lower = text.toLowerCase();
+  if (/meu nome (nÃ£o|nao) (Ã©|e)/i.test(lower) ||
+      /vocÃª errou meu nome/i.test(lower) ||
+      /nÃ£o me chamo/i.test(lower) ||
+      /nao me chamo/i.test(lower) ||
+      /esse (nÃ£o|nao) (Ã©|e) meu nome/i.test(lower)) return 'nome_completo';
+  if (/meu cpf (nÃ£o|nao) (Ã©|e)/i.test(lower) ||
+      /esse (nÃ£o|nao) (Ã©|e) meu cpf/i.test(lower)) return 'cpf';
+  if (/meu email (nÃ£o|nao) (Ã©|e)/i.test(lower) ||
+      /esse (nÃ£o|nao) (Ã©|e) meu email/i.test(lower)) return 'email';
+  return null;
+}
+
+function detectConfirmation(text) {
+  return /^(?:si[mh]|sim|pode ser|t[aÃ¡]|ok|okay|tudo certo|correto|isso mesmo|confirmo|pode|pode sim|confirmado|pode confirmar)/i.test(text.trim());
+}
+
+function detectCancellation(text) {
+  return /^(?:n[aÃ£]o|nao|nada|nenhum|errado|incorreto|t[aÃ¡] errado|quero cancelar|cancelar)/i.test(text.trim());
+}
+
+function proximaEtapa(stage) {
+  const idx = STAGE_ORDER.indexOf(stage);
+  if (idx >= 0 && idx < STAGE_ORDER.length - 1) return STAGE_ORDER[idx + 1];
+  return stage;
+}
+
+function etapaAnterior(stage) {
+  const idx = STAGE_ORDER.indexOf(stage);
+  if (idx > 0) return STAGE_ORDER[idx - 1];
+  return stage;
+}
+
+function buildStatefulPrompt(session, config) {
+  const { clinic, persona } = config;
+  const { flow } = config;
+
+  const currentField = FIELD_BY_STAGE[session.stage];
+  const fieldDesc = currentField ? (flow.campos[currentField]?.descricao || currentField) : '';
+
+  const campos = Object.entries(flow.campos)
+    .map(([key, c]) => `- ${c.descricao || key}`)
+    .join('\n');
+
+  const proxCampo = currentField && !session.collectedData[currentField]
+    ? `PRÃ“XIMO CAMPO A COLETAR: ${fieldDesc}`
+    : '';
+
+  return `VocÃª Ã© ${persona.nome}, recepcionista da ${clinic.nome}. ${persona.tom}
+
+OBJETIVO: Coletar estes dados (um de cada vez):
+${campos}
+
+ESTADO ATUAL:
+- Nome: ${session.collectedData.nome_completo || 'nÃ£o informado'}
+- CPF: ${session.collectedData.cpf || 'nÃ£o informado'}
+- Email: ${session.collectedData.email || 'nÃ£o informado'}
+- ConvÃªnio: ${session.collectedData.convenio || 'nÃ£o informado'}
+- HorÃ¡rio: ${session.collectedData.horario_preferido || 'nÃ£o informado'}
+- Demanda: ${session.demandDescription || 'nÃ£o informada'}
+- Etapa: ${session.stage}
+${proxCampo ? '\n' + proxCampo : ''}
+
+CLÃNICA:
+- HorÃ¡rios: seg-sex ${clinic.horarios.segunda_a_sexta}, sab ${clinic.horarios.sabado}
+- ConvÃªnios aceitos: ${clinic.convenios_aceitos.join(', ')}
+
+REGRAS (siga estas regras rigorosamente):
+1. Nunca peÃ§a dados jÃ¡ preenchidos no ESTADO ATUAL.
+2. Se PRÃ“XIMO CAMPO A COLETAR estiver definido, pergunte APENAS sobre ele.
+3. Se o paciente perguntar algo (serviÃ§os, preÃ§os, convÃªnios, horÃ¡rios), responda e depois volte ao campo pendente.
+4. Se o paciente corrigir uma informaÃ§Ã£o ("meu nome nÃ£o Ã© esse", etc.), atualize mentalmente e prossiga.
+5. Quando todos os dados estiverem preenchidos, peÃ§a confirmaÃ§Ã£o educadamente.
+6. MÃ¡ximo 3 frases, tom natural de recepcionista.
+7. Responda apenas texto puro, sem JSON.
+8. NÃƒO presuma dados que nÃ£o estÃ£o no ESTADO ATUAL. Se um campo estÃ¡ como "nÃ£o informado", vocÃª deve perguntÃ¡-lo.`;
+}
+
+async function handleIncomingMessage(phoneNumber, text) {
+  const session = sessionManager.getOrCreate(phoneNumber);
+  sessionManager.addMessage(phoneNumber, 'user', text);
+  const config = getConfig();
+  const { flow, persona } = config;
+
+  if (session.stage === 'boas_vindas') {
+    sessionManager.updateStage(phoneNumber, 'aguardando_nome');
+    const welcomeMsg = persona.mensagem_boas_vindas
+      .replace('{{clinic.nome}}', config.clinic.nome)
+      .replace('{{persona.nome}}', persona.nome);
+    sessionManager.addMessage(phoneNumber, 'assistant', welcomeMsg);
+    await sendMessages(phoneNumber, [welcomeMsg]);
+  }
+
+  if (!session.demandDescription && text.length > 3) {
+    const matched = extractDemand(text);
+    if (matched) {
+      sessionManager.setDemand(phoneNumber, matched.id, matched.nome);
+      logger.info('Demand identified', { phoneNumber, demandId: matched.id, description: matched.nome });
+    }
+  }
+
+  if (session.stage === 'aguardando_confirmacao') {
+    if (detectConfirmation(text)) {
+      await handleFinalization(phoneNumber, session);
+      return;
+    }
+    if (detectCancellation(text)) {
+      const lastCollected = flow.ordem_coleta.slice().reverse().find(f => session.collectedData[f]);
+      if (lastCollected) {
+        sessionManager.updateCollectedData(phoneNumber, lastCollected, null);
+        sessionManager.updateStage(phoneNumber, STAGE_BY_FIELD[lastCollected]);
+      }
+      const msg = flow.mensagem_cancelar || 'Sem problemas! Vou ajustar entao.';
+      await sendMessages(phoneNumber, [msg]);
+      sessionManager.addMessage(phoneNumber, 'assistant', msg);
+      return;
+    }
+    const confirmMsg = buildConfirmMessage(session, flow);
+    await sendMessages(phoneNumber, [confirmMsg]);
+    sessionManager.addMessage(phoneNumber, 'assistant', confirmMsg);
+    return;
+  }
+
+  const correctionField = detectCorrection(text);
+  if (correctionField && session.collectedData[correctionField]) {
+    sessionManager.updateCollectedData(phoneNumber, correctionField, null);
+    sessionManager.updateStage(phoneNumber, STAGE_BY_FIELD[correctionField]);
+    const newValue = extractField(correctionField, text);
+    if (newValue) {
+      sessionManager.updateCollectedData(phoneNumber, correctionField, newValue);
+      sessionManager.updateStage(phoneNumber, proximaEtapa(session.stage));
+    }
+  }
+
+  if (session.stage === 'aguardando_horario' && !session.collectedData.horario_preferido) {
+    const timeValue = extrairHorario(text);
+    if (timeValue) {
+      const warning = validateHorario(timeValue);
+      if (warning) {
+        await sendMessages(phoneNumber, [warning]);
+        sessionManager.addMessage(phoneNumber, 'assistant', warning);
+        return;
+      }
+      sessionManager.updateCollectedData(phoneNumber, 'horario_preferido', timeValue);
+      sessionManager.updateStage(phoneNumber, proximaEtapa(session.stage));
+    }
+  } else {
+    let advanced = true;
+    while (advanced) {
+      advanced = false;
+      const stageField = FIELD_BY_STAGE[session.stage];
+      if (stageField) {
+        if (session.collectedData[stageField]) {
+          sessionManager.updateStage(phoneNumber, proximaEtapa(session.stage));
+          advanced = true;
+        } else {
+          const value = extractField(stageField, text);
+          if (value) {
+            sessionManager.updateCollectedData(phoneNumber, stageField, value);
+            sessionManager.updateStage(phoneNumber, proximaEtapa(session.stage));
+            advanced = true;
+          }
+        }
+      }
+    }
+  }
+
+  if (session.stage === 'aguardando_cpf' && !session.collectedData.cpf && pareceTentativaCpf(text) && !extrairCpf(text)) {
+    const errorMsg = flow.campos.cpf.mensagem_erro;
+    await sendMessages(phoneNumber, [errorMsg]);
+    sessionManager.addMessage(phoneNumber, 'assistant', errorMsg);
+    return;
+  }
+
+  const allCollected = flow.ordem_coleta.every(f => Boolean(session.collectedData[f]));
+  if (allCollected && session.stage !== 'aguardando_confirmacao') {
+    sessionManager.updateStage(phoneNumber, 'aguardando_confirmacao');
+    const confirmMsg = buildConfirmMessage(session, flow);
+    await sendMessages(phoneNumber, [confirmMsg]);
+    sessionManager.addMessage(phoneNumber, 'assistant', confirmMsg);
+    return;
+  }
+
+  const dadosStr = flow.ordem_coleta.map(f => `${f}: ${session.collectedData[f] || '(pendente)'}`).join(', ');
+  const ctxMsg = `DADOS COLETADOS: ${dadosStr}`;
+
+  const history = session.messageHistory
+    .filter(m => !m.content.startsWith('DADOS COLETADOS:'))
+    .slice(-10);
+
+  const messages = [...history, { role: 'user', content: ctxMsg }];
+
+  try {
+    const systemPrompt = buildStatefulPrompt(session, config);
+    const llmResponse = await llm.sendMessage(systemPrompt, messages, {
+      maxTokens: 500,
+      temperature: 0.7,
+      json: false,
+    });
+
+    await sendMessages(phoneNumber, [llmResponse]);
+    sessionManager.addMessage(phoneNumber, 'assistant', llmResponse);
+  } catch (err) {
+    logger.error('LLM error', { error: err.message, phoneNumber });
+    await sendMessages(phoneNumber, ['Desculpe, estou com instabilidade. Pode repetir?']);
+  }
+}
+
+function buildConfirmMessage(session, flow) {
+  return flow.mensagem_confirmacao
+    ? flow.mensagem_confirmacao
+        .replace('{{nome}}', session.collectedData.nome_completo || '')
+        .replace('{{cpf}}', session.collectedData.cpf || '')
+        .replace('{{email}}', session.collectedData.email || '')
+        .replace('{{convenio}}', session.collectedData.convenio || '')
+        .replace('{{horario}}', session.collectedData.horario_preferido || '')
+        .replace('{{demanda}}', session.demandDescription || '')
+    : formatSummary(session) + '\n\nEsta tudo correto?';
+}
+
+async function sendMessages(phoneNumber, texts) {
+  for (const text of texts) {
+    try {
+      await evolution.sendText(phoneNumber, text);
+      await sleep(800);
+    } catch (err) {
+      logger.error('Failed to send message', { phoneNumber, error: err.message });
+    }
+  }
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function handleFinalization(phoneNumber, session) {
+  const config = getConfig();
+  const { persona } = config;
+  const summary = formatSummary(session);
+  const formattedMessage = formatAttendantMessage(session, config);
+
+  try {
+    await evolution.sendMessageToAttendant(formattedMessage);
+    logger.info('Attendant notified', { phoneNumber, sessionId: session.id });
+  } catch (err) {
+    logger.error('Failed to send to attendant', { phoneNumber, error: err.message });
+  }
+
+  const confirmationMsg = persona.mensagem_confirmacao_envio ||
+    'Prontinho! Passei suas informacoes para nossa equipe. Em breve uma atendente entra em contato.';
+  await sendMessages(phoneNumber, [summary, confirmationMsg]);
+  sessionManager.reset(phoneNumber);
+}
+
+function formatSummary(session) {
+  const { collectedData, demandDescription } = session;
+  return `ðŸ“‹ *Resumo*
+ðŸ‘¤ Nome: ${collectedData.nome_completo || '---'}
+ðŸªª CPF: ${formatCpf(collectedData.cpf || '---')}
+ðŸ“§ Email: ${collectedData.email || '---'}
+ðŸ’³ Convenio: ${collectedData.convenio || '---'}
+ðŸ• Horario: ${collectedData.horario_preferido || '---'}
+ðŸ“Œ Solicitacao: ${demandDescription || '---'}`;
+}
+
+function formatAttendantMessage(session, config) {
+  const { collectedData, demandDescription } = session;
+  const now = new Date();
+  const hora = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const data = now.toLocaleDateString('pt-BR');
+
+  return `ðŸ¦· *NOVO ATENDIMENTO*
+ðŸ‘¤ Cliente: ${collectedData.nome_completo || '---'}
+ðŸªª CPF: ${formatCpf(collectedData.cpf || '---')}
+ðŸ“§ Email: ${collectedData.email || '---'}
+ðŸ’³ Convenio: ${collectedData.convenio || 'Particular'}
+ðŸ• Horario: ${collectedData.horario_preferido || '---'}
+ðŸ“‹ Demanda: ${demandDescription || 'Nao especificado'}
+ðŸ“… Recebido: ${data} ${hora}`;
+}
+
+function formatCpf(cpf) {
+  const digits = cpf.replace(/\D/g, '');
+  if (digits.length === 11) return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  return cpf;
+}
+
+module.exports = { handleIncomingMessage };
+
+
+================================================================================
+ARQUIVO: src/routes/webhook.js
+================================================================================
+const { Router } = require('express');
+const logger = require('../logger');
+const { handleIncomingMessage } = require('../flow/handler');
+
+const router = Router();
+
+function extractMessages(body) {
+  const messages = [];
+
+  if (!body) return messages;
+
+  if (Array.isArray(body)) {
+    for (const event of body) {
+      const inner = extractMessages(event);
+      messages.push(...inner);
+    }
+    return messages;
+  }
+
+  if (body.data?.messages && Array.isArray(body.data.messages)) {
+    messages.push(...body.data.messages);
+  }
+
+  if (body.messages && Array.isArray(body.messages)) {
+    messages.push(...body.messages);
+  }
+
+  if (body.message && !body.messages) {
+    messages.push(body);
+  }
+
+  if (body.data?.key) {
+    messages.push(body.data);
+  }
+
+  return messages;
+}
+
+function extractPhoneAndText(msg) {
+  if (msg.fromMe || msg.key?.fromMe) {
+    return null;
+  }
+
+  const remoteJid = msg.key?.remoteJid || msg.from || '';
+  const phoneNumber = remoteJid.replace(/\D/g, '').replace(/^55/, '');
+
+  let text = msg.message?.conversation || '';
+  text = text || msg.message?.extendedTextMessage?.text || '';
+  text = text || msg.text || '';
+  text = text || msg.message?.imageMessage?.caption || '';
+
+  if (!phoneNumber || !text) {
+    return null;
+  }
+
+  return { phoneNumber, text };
+}
+
+router.post('/whatsapp', async (req, res) => {
+  try {
+    const body = req.body;
+
+    logger.info('Webhook received', {
+      bodyPreview: JSON.stringify(body).slice(0, 300),
+      contentType: req.headers['content-type'],
+    });
+
+    const messages = extractMessages(body);
+
+    if (messages.length === 0) {
+      logger.warn('No messages found in webhook payload', { body: JSON.stringify(body).slice(0, 200) });
+      return res.status(200).json({ status: 'ok', messages: 0 });
+    }
+
+    const processed = [];
+
+    for (const msg of messages) {
+      const extracted = extractPhoneAndText(msg);
+      if (!extracted) continue;
+
+      logger.info(`Processing message from ${extracted.phoneNumber}: "${extracted.text.slice(0, 100)}"`);
+
+      setImmediate(() => {
+        handleIncomingMessage(extracted.phoneNumber, extracted.text).catch((err) => {
+          logger.error('Error processing message', {
+            phoneNumber: extracted.phoneNumber,
+            error: err.message,
+          });
+        });
+      });
+
+      processed.push(extracted.phoneNumber);
+    }
+
+    res.status(200).json({ status: 'ok', messages: processed.length });
+  } catch (err) {
+    logger.error('Webhook error', { error: err.message });
+    res.status(200).json({ status: 'error', message: err.message });
+  }
+});
+
+router.post('/whatsapp/echo', async (req, res) => {
+  try {
+    const body = req.body;
+    const messages = extractMessages(body);
+    const results = [];
+
+    for (const msg of messages) {
+      const extracted = extractPhoneAndText(msg);
+      if (!extracted) continue;
+
+      const { sendText } = require('../whatsapp/evolution');
+      await sendText(extracted.phoneNumber, `Echo: ${extracted.text}`);
+      results.push({ phone: extracted.phoneNumber });
+    }
+
+    res.status(200).json({ status: 'ok', echoes: results.length });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+module.exports = router;
+
+
+================================================================================
+ARQUIVO: src/routes/admin.js
+================================================================================
+const { Router } = require('express');
+const { reloadConfig } = require('../config/loader');
+const sessionManager = require('../session/manager');
+const logger = require('../logger');
+
+const router = Router();
+
+router.post('/reload-config', (req, res) => {
+  try {
+    reloadConfig();
+    logger.info('Configuration reloaded via admin endpoint');
+    res.json({ status: 'ok', message: 'ConfiguraÃ§Ãµes recarregadas com sucesso.' });
+  } catch (err) {
+    logger.error('Failed to reload config', { error: err.message });
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.get('/sessions', (req, res) => {
+  try {
+    const sessions = sessionManager.listActive();
+    res.json({
+      status: 'ok',
+      activeSessions: sessions.length,
+      sessions,
+    });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.get('/sessions/:phone', (req, res) => {
+  try {
+    const session = sessionManager.get(req.params.phone);
+    if (!session) {
+      return res.status(404).json({ status: 'error', message: 'SessÃ£o nÃ£o encontrada.' });
+    }
+
+    const sensitive = { ...session };
+    delete sensitive.messageHistory;
+
+    res.json({ status: 'ok', session: sensitive });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.delete('/sessions/:phone', (req, res) => {
+  try {
+    sessionManager.reset(req.params.phone);
+    res.json({ status: 'ok', message: 'SessÃ£o resetada.' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+module.exports = router;
+
+
+================================================================================
+ARQUIVO: src/routes/health.js
+================================================================================
+const { Router } = require('express');
+
+const router = Router();
+
+router.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    memory: process.memoryUsage(),
+  });
+});
+
+module.exports = router;
+
+
+================================================================================
+ARQUIVO: src/middleware/rateLimiter.js
+================================================================================
+const logger = require('../logger');
+
+const WINDOW_MS = 60 * 1000;
+const MAX_REQUESTS = 20;
+
+const counts = new Map();
+
+setInterval(() => {
+  counts.clear();
+}, WINDOW_MS);
+
+function rateLimiter(req, res, next) {
+  const phone = req.body?.data?.key?.remoteJid?.replace(/\D/g, '') ||
+    req.body?.key?.remoteJid?.replace(/\D/g, '') ||
+    req.ip;
+
+  const now = Date.now();
+  const entry = counts.get(phone) || { count: 0, resetAt: now + WINDOW_MS };
+
+  if (now > entry.resetAt) {
+    entry.count = 0;
+    entry.resetAt = now + WINDOW_MS;
+  }
+
+  entry.count++;
+
+  if (entry.count > MAX_REQUESTS) {
+    logger.warn('Rate limit exceeded', { phone });
+    return res.status(429).json({
+      status: 'error',
+      message: 'Muitas requisiÃ§Ãµes. Tente novamente mais tarde.',
+    });
+  }
+
+  counts.set(phone, entry);
+  next();
+}
+
+module.exports = rateLimiter;
+
+
+================================================================================
+ARQUIVO: scripts/test-cli.js
+================================================================================
+const readline = require('readline');
+const path = require('path');
+
+require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
+process.env.LOG_LEVEL = 'silent';
+
+const llm = require('../src/llm/client');
+const { handleIncomingMessage } = require('../src/flow/handler');
+const sessionManager = require('../src/session/manager');
+const logger = require('../src/logger');
+
+llm.initialize();
+
+const originalSendMessage = llm.sendMessage;
+llm.sendMessage = async (systemPrompt, messages, options) => {
+  const result = await originalSendMessage(systemPrompt, messages, options);
+  return result;
+};
+
+const originalSendText = require('../src/whatsapp/evolution').sendText;
+const originalSendToAttendant = require('../src/whatsapp/evolution').sendMessageToAttendant;
+
+require('../src/whatsapp/evolution').sendText = async (to, text) => {
+  console.log(`\n\x1b[36m[Chatbot]\x1b[0m ${text}\n`);
+};
+
+require('../src/whatsapp/evolution').sendMessageToAttendant = async (msg) => {
+  console.log(`\n\x1b[33m[Encaminhado para atendente]\x1b[0m\n${msg}\n`);
+};
+
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+  prompt: '\x1b[32mVocÃª >\x1b[0m ',
+});
+
+console.log('\n\x1b[1m=== Chatbot OdontolÃ³gico - Teste Interativo ===\x1b[0m');
+console.log('Digite sua mensagem ou \x1b[31mexit\x1b[0m para sair.\n');
+
+const phoneNumber = '5500000000000';
+
+Object.keys(require.cache).forEach((key) => {
+  if (key.includes(path.sep + 'flow' + path.sep)) {
+    delete require.cache[key];
+  }
+});
+
+rl.prompt();
+
+rl.on('line', async (line) => {
+  const text = line.trim();
+  if (!text) {
+    rl.prompt();
+    return;
+  }
+  if (text.toLowerCase() === 'exit') {
+    console.log('\nAtÃ© logo!\n');
+    rl.close();
+    return;
+  }
+  if (text.toLowerCase() === '/reset') {
+    sessionManager.reset(phoneNumber);
+    console.log('\n\x1b[31m[SessÃ£o resetada]\x1b[0m\n');
+    rl.prompt();
+    return;
+  }
+  if (text.toLowerCase() === '/sessions') {
+    console.log('\nSessÃµes ativas:', JSON.stringify(sessionManager.listSessions?.() ?? [], null, 2), '\n');
+    rl.prompt();
+    return;
+  }
+
+  try {
+    await handleIncomingMessage(phoneNumber, text);
+  } catch (err) {
+    console.log(`\n\x1b[31m[Erro]\x1b[0m ${err.message}`);
+  }
+
+  rl.prompt();
+});
+
+rl.on('close', () => {
+  process.exit(0);
+});
+
+
+================================================================================
+ARQUIVO: scripts/setup-evolution.sh
+================================================================================
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ============================================================
+# Script de setup inicial da Evolution API
+# ============================================================
+# PrÃ©-requisitos: Docker e Docker Compose instalados
+# ============================================================
+
+EVOLUTION_URL="${EVOLUTION_URL:-http://localhost:8080}"
+API_KEY="${EVOLUTION_API_KEY:-123456}"
+INSTANCE_NAME="${EVOLUTION_INSTANCE:-chatbot-odontologico}"
+WEBHOOK_URL="${WEBHOOK_URL:-http://host.docker.internal:3000/webhook/whatsapp}"
+
+echo "========================================"
+echo " Setup Evolution API - Chatbot OdontolÃ³gico"
+echo "========================================"
+echo ""
+echo "URL:        $EVOLUTION_URL"
+echo "API Key:    $API_KEY"
+echo "InstÃ¢ncia:  $INSTANCE_NAME"
+echo "Webhook:    $WEBHOOK_URL"
+echo ""
+
+# 1. Verificar se a Evolution API estÃ¡ rodando
+echo "[1/4] Verificando se a Evolution API estÃ¡ online..."
+if ! curl -sf "$EVOLUTION_URL" > /dev/null 2>&1; then
+  echo "  ERRO: Evolution API nÃ£o estÃ¡ acessÃ­vel em $EVOLUTION_URL"
+  echo "  Certifique-se de que o Docker Compose estÃ¡ rodando."
+  echo "  Comando: docker compose up -d"
+  exit 1
+fi
+echo "  OK! API estÃ¡ online."
+
+# 2. Criar instÃ¢ncia
+echo "[2/4] Criando instÃ¢ncia '$INSTANCE_NAME'..."
+CREATE_RESPONSE=$(curl -sf -X POST "$EVOLUTION_URL/instance/create" \
+  -H "Content-Type: application/json" \
+  -H "apiKey: $API_KEY" \
+  -d "{
+    \"instanceName\": \"$INSTANCE_NAME\",
+    \"qrcode\": true,
+    \"webhook\": \"$WEBHOOK_URL\",
+    \"webhookByEvents\": false,
+    \"events\": [\"MESSAGES_UPSERT\"]
+  }" 2>&1 || true)
+
+if echo "$CREATE_RESPONSE" | grep -q "instance" 2>/dev/null || echo "$CREATE_RESPONSE" | grep -q "already" 2>/dev/null; then
+  echo "  OK! InstÃ¢ncia criada ou jÃ¡ existente."
+else
+  echo "  Resposta: $CREATE_RESPONSE"
+  echo "  AVISO: NÃ£o foi possÃ­vel confirmar a criaÃ§Ã£o. Pode jÃ¡ existir."
+fi
+
+# 3. Obter QR Code
+echo "[3/4] Obtendo QR Code para conexÃ£o do WhatsApp..."
+QR_RESPONSE=$(curl -sf -X GET "$EVOLUTION_URL/instance/connect/$INSTANCE_NAME" \
+  -H "apiKey: $API_KEY" 2>&1 || true)
+
+echo ""
+echo "  === INSTRUÃ‡Ã•ES DO QR CODE ==="
+echo "  1. Abra o WhatsApp no seu celular"
+echo "  2. Toque em Menu (3 pontos) > WhatsApp Web"
+echo "  3. Escaneie o QR Code exibido abaixo"
+echo ""
+echo "  QR Code (base64):"
+echo "$QR_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('qrcode', d.get('base64','QR Code nÃ£o encontrado na resposta')))" 2>/dev/null || echo "  (Exibindo resposta bruta): $QR_RESPONSE"
+echo ""
+
+# 4. Configurar webhook
+echo "[4/4] Configurando webhook..."
+WEBHOOK_RESPONSE=$(curl -sf -X POST "$EVOLUTION_URL/webhook/set/$INSTANCE_NAME" \
+  -H "Content-Type: application/json" \
+  -H "apiKey: $API_KEY" \
+  -d "{
+    \"webhook\": \"$WEBHOOK_URL\",
+    \"webhookByEvents\": false,
+    \"events\": [\"MESSAGES_UPSERT\"]
+  }" 2>&1 || true)
+
+if echo "$WEBHOOK_RESPONSE" | grep -q "webhook" 2>/dev/null; then
+  echo "  OK! Webhook configurado."
+else
+  echo "  Resposta: $WEBHOOK_RESPONSE"
+  echo "  Webhook configurado (ou jÃ¡ estava configurado)."
+fi
+
+echo ""
+echo "========================================"
+echo " Setup concluÃ­do!"
+echo "========================================"
+echo ""
+echo "PrÃ³ximos passos:"
+echo "  1. Escaneie o QR Code com o WhatsApp"
+echo "  2. Inicie o servidor do chatbot: npm start"
+echo "  3. Envie uma mensagem para o nÃºmero conectado"
+echo ""
+echo "Para testar o webhook manualmente:"
+echo "  curl -X POST $WEBHOOK_URL \\"
+echo "    -H \"Content-Type: application/json\" \\"
+echo "    -d '{\"data\":{\"key\":{\"remoteJid\":\"5511999999999@s.whatsapp.net\",\"fromMe\":false},\"message\":{\"conversation\":\"OlÃ¡\"}}}'"
+echo ""
+

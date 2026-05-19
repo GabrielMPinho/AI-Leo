@@ -14,7 +14,6 @@ llm.initialize();
 const originalSendMessage = llm.sendMessage;
 llm.sendMessage = async (systemPrompt, messages, options) => {
   const result = await originalSendMessage(systemPrompt, messages, options);
-  console.log(`\x1b[90m[LLM raw: ${(result || '(empty)').slice(0, 500)}]\x1b[0m`);
   return result;
 };
 
@@ -66,7 +65,7 @@ rl.on('line', async (line) => {
     return;
   }
   if (text.toLowerCase() === '/sessions') {
-    console.log('\nSessões ativas:', JSON.stringify(sessionManager.listSessions?.() ?? [], null, 2), '\n');
+    console.log('\nSessões ativas:', JSON.stringify(sessionManager.listActive() ?? [], null, 2), '\n');
     rl.prompt();
     return;
   }

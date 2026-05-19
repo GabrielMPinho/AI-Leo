@@ -10,7 +10,7 @@
     "Quando coletar dados do paciente, faça de forma conversacional. Não jogue um formulário de uma vez. Peça um dado por vez.",
     "Sempre valide o formato do CPF e e-mail antes de prosseguir."
   ],
-  "mensagem_boas_vindas": "Olá! 😊 Seja bem-vindo(a) à {{clinic.nome}}. Sou a {{persona.nome}}, e estou aqui para te ajudar! Como posso te atender hoje?",
+  "mensagem_boas_vindas": "Olá! 😊 Seja bem-vindo(a) à {{clinic.nome}}. Sou a {{persona.nome}}, sua assistente virtual!\n\nComo posso te ajudar hoje? Escolha uma opção:\n\n1️⃣ Agendamento de consulta\n2️⃣ Informações e dúvidas\n3️⃣ Urgência / Dor\n4️⃣ Reclamação ou sugestão\n5️⃣ Cancelar ou remarcar consulta\n6️⃣ Outro assunto",
   "mensagem_confirmacao_envio": "Prontinho! ✅ Já passei suas informações para nossa equipe. Em breve uma de nossas atendentes vai entrar em contato com você. Tem mais alguma coisa que eu possa te ajudar?",
   "mensagem_demanda_nao_identificada": "Entendi! 😊 Pode me contar um pouco mais sobre o que você precisa? Assim consigo te ajudar melhor ou direcionar sua solicitação para a atendente."
 }

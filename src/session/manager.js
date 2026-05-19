@@ -5,7 +5,7 @@ class SessionManager {
   constructor() {
     this.sessions = new Map();
     this.timeout = 15 * 60 * 1000;
-    this.cleanupInterval = setInterval(() => this._cleanup(), 5 * 60 * 500);
+    this.cleanupInterval = setInterval(() => this._cleanup(), 5 * 60 * 1000);
   }
 
   getOrCreate(phoneNumber) {
@@ -30,6 +30,7 @@ class SessionManager {
         convenio: null,
         horario_preferido: null,
       },
+      fieldAttempts: {},
       messageHistory: [],
       awaitingResponse: false,
     };
@@ -57,6 +58,15 @@ class SessionManager {
       session.collectedData[field] = value;
       session.lastActivity = Date.now();
     }
+  }
+
+  incrementAttempt(phoneNumber, field) {
+    const session = this.sessions.get(phoneNumber);
+    if (session) {
+      session.fieldAttempts[field] = (session.fieldAttempts[field] || 0) + 1;
+      return session.fieldAttempts[field];
+    }
+    return 0;
   }
 
   setDemand(phoneNumber, demandId, description) {
